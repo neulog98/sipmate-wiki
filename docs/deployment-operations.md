@@ -1,0 +1,136 @@
+# 배포 및 운영 가이드
+
+[위키 홈](../README.md) · [서버 아키텍처](server-architecture.md) · [API 및 DB](api-database.md)
+
+## 1. 환경 구성과 배포 상태
+
+```mermaid
+flowchart LR
+  SRC["GitHub: sipmate-ios<br/>supabase-backend"] --> CHECK["PR 검증<br/>SQL/RPC + 앱 unsigned build"]
+  CHECK --> MAIN["main"]
+  MAIN -->|"승인 후 별도 DB / Edge 배포"| STG["Supabase Staging<br/>서울 · 별도 DB / 키"]
+  MAIN -.->|"실기기 QA 및 운영 승인 이후"| PROD["Supabase Production<br/>서울 · 별도 DB / 키"]
+  IOS["TestFlight IPA"] --> STG
+  AOS["Play Internal AAB"] --> STG
+  STORE["운영 스토어 앱 (별도 승인)"] -.-> PROD
+```
+
+| 항목 | Staging | Production |
+|---|---|---|
+| Supabase | 별도 테스트 프로젝트 | 별도 운영 프로젝트 |
+| DB·인증 토큰·시크릿 | 운영과 독립 | 테스트 값과 독립 |
+| 앱 API 주소 | Actions Variable을 빌드에 삽입 | 운영 릴리즈 승인 후 설정 |
+| 배포 대상 | TestFlight, Play 내부 테스트 | App Store / Google Play 운영 |
+| 현재 | 기존 v2 API 테스트 이력 | 신규 기능 운영 반영 미확정 |
+
+프로젝트 주소 자체는 클라이언트 빌드에 들어가는 네트워크 주소이지 인증 비밀키가 아니다. 이 문서에는 환경별 실제 주소와 프로젝트 식별자를 쓰지 않는다. 값은 승인된 별도 저장소·환경 변수에서 확인한다.
+
+**2026-12-31 상태:** 신규 멤버 기능은 iOS/서버와 Android의 main에 병합되었지만 스테이징 DB 마이그레이션·Edge Function 재배포, 새 서명 빌드 및 실기기 푸시 검증 전이다. Android FCM 수신 미구현. 이전 iOS TestFlight 업로드 성공은 신규 빌드 성공을 뜻하지 않는다.
+
+## 2. CI/CD 및 서버 마이그레이션
+
+### 앱 배포 자동화 (구현 완료)
+
+```mermaid
+flowchart TD
+  PR["Pull request"] --> IOSCI["iOS: 작업 순서·위젯 회귀 + DB/RPC + unsigned build"]
+  PR --> AOSCI["Android: Debug APK + 내부 업로드 mock + 임시 키 AAB 검증"]
+  IOSCI -->|성공| MAIN["main 병합"]
+  AOSCI -->|성공| MAIN
+  MAIN --> MANUAL["수동 workflow_dispatch"]
+  MANUAL --> SIGN["환경 설정 확인 및 서명 빌드"]
+  SIGN --> ART["IPA / AAB Artifact"]
+  ART -->|upload 승인| T["TestFlight / Play Internal"]
+```
+
+- iOS: XcodeGen, Xcode 빌드 및 배포 서명, IPA artifact, 선택적 App Store Connect 업로드.
+- Android: Gradle release AAB, upload key 서명 검증, 선택적 Google Play Internal 업로드. 최초 Play Console 업로드 및 등록 키 확인이 선행되어야 한다.
+- 실제 기능 테스트 전 스테이징 API에 연결된 빌드를 사용한다. CI 성공과 배포/실기기 정상 수신은 별개다.
+- [iOS 신규 검증](https://github.com/neulog98/sipmate-ios/actions/runs/52876899687): SQL/RPC 및 mock APNs 포함 7개 서버 테스트와 앱·위젯 unsigned compile 성공.
+- [Android 신규 검증](https://github.com/neulog98/sipmate-aos/actions/runs/52876666451): debug APK, mock Play 업로드, 임시 키 서명 AAB 검증 성공.
+
+### 서버 배포 절차 (수동, 별도 승인 후 수행)
+
+1. 현재 대상 프로젝트 및 배포된 Edge Function revision, DB migration history와 원본 SQL 스키마의 일치 여부 확인. 초기 SQL을 이미 적용한 환경에 그대로 재실행하지 않는다.
+2. `sipmate-ios/supabase-backend` 디렉터리에서 해당 **스테이징** 프로젝트 링크를 검증한 후 dry-run.
+3. 새로운 DB migration을 먼저 적용하고 RPC와 권한 검증. 이후 Edge Function 배포 (순서가 뒤바뀌면 새 RPC를 찾지 못하는 장애 위험).
+4. `GET /health`로 Edge 접근 확인. 실제 DB 연동은 신규 synthetic room 및 테스트 기기의 생성/참여/조회/기록/취소 및 동의 검증으로 확인한다.
+5. 앱 구버전과 신버전 호환(추가 JSON 필드, 신규 기능 플래그)을 확인한다.
+6. 스테이징 실기기 QA, 로그/오류율 검증 완료 후 운영 승인 여부 판단. DB 마이그레이션은 데이터 보존 및 복구 계획 먼저 마련. 운영 데이터 강제 삭제, 초기화 또는 단순 rollback을 실행하지 않는다.
+
+CLI 예시 (값은 예시이며 실제 환경에서 이 문서를 그대로 실행하지 않는다):
+
+```bash
+cd supabase-backend
+supabase link --project-ref <staging-project-ref>
+supabase db push --dry-run
+# 검토 및 승인 후에만
+supabase db push
+supabase functions deploy sipmate --project-ref <staging-project-ref>
+```
+
+Supabase CLI로 전환할 때 기존 Dashboard 수동 반영 이력과 마이그레이션 이력을 먼저 정합화한다. 서버 자동화는 현재 구축되지 않았으며, 향후 환경 승인·자격 분리·dry-run 검증을 포함한 CI/CD를 별도로 설계한다.
+
+## 3. Secret 및 접근 제어
+
+| 위치 | 관리 대상 |
+|---|---|
+| GitHub Actions Variables | 스테이징 API Base URL, 빌드 환경 설정 |
+| GitHub Actions Secrets | iOS 배포 인증서/프로파일/ASC 업로드 인증 정보, Android 서명 및 Play 업로드 서비스 계정 |
+| Supabase Project Secrets | 서버 전용 APNs 제공자 인증 정보(신규, 실제 값은 미설정/검증 전), 필요한 환경별 서버 시크릿 |
+| OS secure storage | 앱별 세션 인증 토큰 (iOS Keychain, Android Keystore 기반 저장소) |
+| PostgreSQL | 세션 토큰 해시, 권한 제한된 참여 정보, 신규 푸시 토큰 |
+
+환경별 키 분리, 최소 권한, 로그·Git·앱 binary 내 서버 시크릿 금지가 원칙이다. API Base URL과 APNs의 production/sandbox 구분은 서로 다른 의미다. TestFlight는 스테이징 DB 연결이더라도 배포 서명의 APNs 환경은 production이다.
+
+### 신규 iOS 푸시 준비
+
+- Apple Developer에서 앱 App ID의 Push Notifications capability 설정 후 App Store 앱 provisioning profile 재발급. 위젯용 프로파일은 별개.
+- APNs 제공자 인증 키는 App Store Connect 업로드 인증 키와 다른 용도다. 별도 승인된 환경에 등록하고 원문을 Git·위키에 넣지 않는다.
+- 새로운 스테이징 Edge Function과 데이터베이스 검증 후 실제 TestFlight 두 기기에서 수신 허용/거부, 수신, 재입장, 자동 만료, 연속 요청 제한을 테스트한다.
+- Android는 FCM 클라이언트 등록·FCM HTTP v1 서버 발송 및 환경별 토큰 저장 구조를 별도 구현한다.
+- 새 기능에 따른 기록자 식별과 푸시 토큰/동의 정책을 개인정보처리방침에 반영하고 공개 출시 전 검증한다.
+
+## 4. 장애 대응 가이드
+
+### 그룹에서 갑자기 나가는 현상 (분석 중)
+
+2026-12-30 실사용에서 정상적인 자발적 탈퇴 없이 여러 참여자의 모임 연결이 종료되었다는 제보가 있었다. 현재 코드상 고정 12시간 만료 및 단일 polling 401/404/410에 의한 로컬 세션 초기화 경로는 확인됐지만, 발생 당시 서버 로그 검증 전이므로 실제 원인은 미확정이다.
+
+| 확인 항목 | 판단할 내용 |
+|---|---|
+| 방 생성/만료 시각 | UTC와 KST 차이를 반영해 expires_at와 실제 끊긴 시각 비교 |
+| Edge Function 조회 요청 | GET /v2/room의 2xx, 401, 404, 429, 503 분포와 최초 오류 발생 시각 |
+| 요청 경로/실행 여부 | Gateway에서 차단됐는지, 함수 및 RPC가 실제 호출됐는지 |
+| 배포·설정 이력 | 오류 시간대 배포, JWT 검증 설정, 환경/함수 경로 변경 여부 |
+| 클라이언트 | 구버전/신버전, Foreground/Background, 네트워크, session clear 트리거 |
+
+로그 확인 시 필요한 범위 내 시간, 경로, 상태코드, 가능한 실행/요청 식별자, 배포 revision만 수집한다. 원문 토큰·헤더·닉네임·음주 기록을 함께 저장하지 않는다. 로그 보관 기간은 플랜마다 달라 과거 로그 미조회가 정상 여부를 증명하지는 않는다.
+
+**재발 방지 설계 (제안, 아직 구현하지 않음)**
+
+- 정상 만료 / 실제 탈퇴 / 일시적 게이트웨이 오류를 명확한 앱 전용 응답 코드로 분리.
+- 일시 오류는 제한된 재시도 후 재연결 안내. 즉시 세션 삭제하지 말고 최신 상태 재확인 전 기록 버튼을 제한한다.
+- 서버가 정상적으로 확인한 모임 만료 또는 명시적인 탈퇴 성공만 최종 초기화 처리. 확인 불가능한 세션은 안전한 범위에서 복구 안내.
+- 서버가 expires_at를 전달해 앱에서 만료 시각 안내. 보관 기간 연장 여부는 정책 검토 후 결정.
+- 네트워크 timeout, 401/404 이후 정상 응답, 실제 만료, 재입장, 백그라운드 및 동시 요청을 회귀 테스트한다.
+
+## 5. 관측성 및 운영 지표
+
+| 지표 | 확인 목적 |
+|---|---|
+| API 2xx / 4xx / 5xx 비율 | 정상 사용과 인가·입력 문제, 서버 장애 구분 |
+| p50 / p95 latency | polling 및 기록 응답 시간 |
+| 조회·쓰기 호출량 | 3초 polling 동시 사용자 증가 비용 판단 |
+| DB 용량 및 RPC 오류 | 쿼리·잠금·저장 용량 등 리소스 확인 |
+| 앱 세션 초기화 / 재연결 상태 | 갑작스러운 그룹 해제 재현 없이 분석 |
+| 푸시 요청 수락 / 실패 | 실제 수신과 구분, 제공자 오류 관측 |
+
+현재 Supabase 대시보드 로그 및 테스트 결과를 활용한다. 사용자 민원에 필요한 구조화 로그·알림과 비용 기준의 자동 모니터링은 향후 운영 설계다. 무료 플랜/요금과 로그 보존 기간은 [공식 플랜](https://supabase.com/pricing), [Logs](https://supabase.com/docs/guides/observability/logs)에서 배포 시점마다 확인한다.
+
+## 참고
+
+- [서버 배포 README](https://github.com/neulog98/sipmate-ios/blob/977c13c9527962fc227773b7d5786719ce7c6bbd/supabase-backend/README.md)
+- [iOS TestFlight workflow](https://github.com/neulog98/sipmate-ios/actions/workflows/testflight.yml)
+- [Android Play internal workflow](https://github.com/neulog98/sipmate-aos/actions/workflows/play-internal.yml)
+- [Supabase API key 가이드](https://supabase.com/docs/guides/getting-started/api-keys)
