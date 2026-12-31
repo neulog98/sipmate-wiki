@@ -8,8 +8,8 @@
 flowchart LR
   SRC["GitHub: sipmate-ios<br/>supabase-backend"] --> CHECK["PR 검증<br/>SQL/RPC + 앱 unsigned build"]
   CHECK --> MAIN["main"]
-  MAIN -->|"승인 후 별도 DB / Edge 배포"| STG["Supabase Staging<br/>서울 · 별도 DB / 키"]
-  MAIN -.->|"실기기 QA 및 운영 승인 이후"| PROD["Supabase Production<br/>서울 · 별도 DB / 키"]
+  MAIN -->|"승인 후 별도 DB / Edge 배포"| STG["Supabase Staging<br/>West EU (Ireland) · 별도 DB / 키"]
+  MAIN -.->|"실기기 QA 및 운영 승인 이후"| PROD["Supabase Production<br/>리전 미확인 · 별도 DB / 키"]
   IOS["TestFlight IPA"] --> STG
   AOS["Play Internal AAB"] --> STG
   STORE["운영 스토어 앱 (별도 승인)"] -.-> PROD
@@ -95,7 +95,18 @@ Supabase CLI로 전환할 때 기존 Dashboard 수동 반영 이력과 마이그
 
 ### 그룹에서 갑자기 나가는 현상 (분석 중)
 
-2026-12-30 실사용에서 정상적인 자발적 탈퇴 없이 여러 참여자의 모임 연결이 종료되었다는 제보가 있었다. 현재 코드상 고정 12시간 만료 및 단일 polling 401/404/410에 의한 로컬 세션 초기화 경로는 확인됐지만, 발생 당시 서버 로그 검증 전이므로 실제 원인은 미확정이다.
+2026-12-30 실사용에서 정상적인 자발적 탈퇴 없이 여러 참여자의 모임 연결이 종료되었다는 제보가 있었다.
+
+**12/31 스테이징 로그 조회 결과 (KST)**
+
+| 시간 (12/30) | 경로 | 응답 |
+|---|---|---|
+| 21:31:21 | GET /v2/room | 200 |
+| 22:05:31 | GET /v2/room | 200 |
+| 22:46:25 | GET /v2/room | 401 |
+| 22:47:10 | GET /v2/room | 401 |
+
+두 401 직전의 DB RPC 호출은 HTTP 200이었다. 조회한 24시간의 API Gateway 및 Edge Function 로그에서 5xx는 0건이었고, 해당 그룹 조회의 401은 2건이었다. 사용자가 기억한 오전 10:45 방 생성 시각에 12시간을 더하면 22:45이므로 **고정 만료에 따른 자동 세션 초기화가 가장 유력하다.** 다만 조회한 로그에서 그 특정 방의 생성 요청과 401 응답 본문을 연결해 확인하지 못했다. 방별 만료 시각을 대조해야 확정할 수 있다. 다른 모임/참여자 정보는 수집하지 않았다.
 
 | 확인 항목 | 판단할 내용 |
 |---|---|
