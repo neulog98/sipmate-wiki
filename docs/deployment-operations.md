@@ -25,7 +25,7 @@ flowchart LR
 
 프로젝트 주소 자체는 클라이언트 빌드에 들어가는 네트워크 주소이지 인증 비밀키가 아니다. 이 문서에는 환경별 실제 주소와 프로젝트 식별자를 쓰지 않는다. 값은 승인된 별도 저장소·환경 변수에서 확인한다.
 
-**2026-12-31 12시대 KST:** 스테이징에 멤버 기능 및 방 수명 SQL 두 건을 순서대로 Dashboard에서 적용하고 `sipmate` Edge Function을 최신 main 소스로 업데이트했다. 두 RPC의 service_role 전용 권한, JWT legacy 검증 OFF 유지, `/health` 200, synthetic room 두 참여자 간 동의·대리 기록·중복 방지·기록자 식별·취소 동기화, 10시간 전 연장 거절 및 비방장 거절을 확인했다. 실제 10시간 경과 후 연장 및 기기 알림은 실기기 검증 전이다. [iOS TestFlight #10](https://github.com/neulog98/sipmate-ios/actions/runs/52891338975) 서명 IPA 생성 후 업로드 실행, [Android main debug APK](https://github.com/neulog98/sipmate-aos/actions/runs/52886945820) 성공. Android Play 서명 시크릿 미등록 및 최초 AAB 업로드 미확인. Android FCM 수신 및 실제 APNs 전송 검증 전. 운영 환경은 변경하지 않았다.
+**2026-12-31 12시대 KST:** 스테이징에 멤버 기능 및 방 수명 SQL 두 건을 순서대로 Dashboard에서 적용하고 `sipmate` Edge Function을 최신 main 소스로 업데이트했다. 두 RPC의 service_role 전용 권한, JWT legacy 검증 OFF 유지, `/health` 200, synthetic room 두 참여자 간 동의·대리 기록·중복 방지·기록자 식별·취소 동기화, 10시간 전 연장 거절 및 비방장 거절을 확인했다. 실제 10시간 경과 후 연장 및 기기 알림은 실기기 검증 전이다. [iOS TestFlight #10](https://github.com/neulog98/sipmate-ios/actions/runs/52891338975) 서명 IPA 생성 및 App Store Connect 업로드 단계 성공(Apple 처리 및 실기기 설치 미확인), [Android main debug APK](https://github.com/neulog98/sipmate-aos/actions/runs/52886945820) 성공. Android Play 서명 시크릿 미등록 및 최초 AAB 업로드 미확인. Android FCM 수신 및 실제 APNs 전송 검증 전. 운영 환경은 변경하지 않았다.
 
 ## 2. CI/CD 및 서버 마이그레이션
 
