@@ -12,9 +12,11 @@
 
 ## 검증 기준 (2026-12-31)
 
-- 서버·iOS 소스: [sipmate-ios](https://github.com/neulog98/sipmate-ios), 기준 커밋 `977c13c9527962fc227773b7d5786719ce7c6bbd`
-- Android 소스: [sipmate-aos](https://github.com/neulog98/sipmate-aos), 기준 커밋 `59423c1108c747aad09f9b487ba0369e7a162a71`
+- 서버·iOS 소스: [sipmate-ios](https://github.com/neulog98/sipmate-ios), 기준 커밋 `ba57b6b80f49bb52bac305af4d518cdd4cb4ac89`
+- Android 소스: [sipmate-aos](https://github.com/neulog98/sipmate-aos), 기준 커밋 `1cfeb90b8dc0f85d5c2a36f9e75a588a670216ef`
 - 서버는 iOS 저장소의 `supabase-backend/`에서 관리한다. 별도 API 서버 저장소 또는 별도 EC2 운영은 현재 구성에 없다.
 - 스테이징 v2 모임 API는 기존 배포·테스트 이력이 있다. 새 멤버 상세/대리 기록/APNs 기능은 main 병합 및 CI 검증 완료, 스테이징 반영·실기기 검증 전이다. 운영 배포 여부는 별도 확인이 필요하다.
+
+- 신규 모임 기록 연장: [iOS·서버 PR #12](https://github.com/neulog98/sipmate-ios/pull/12), [Android PR #4](https://github.com/neulog98/sipmate-aos/pull/4). 원래 12시간 종료, 최초 방장에게 10시간 이후 1회 6시간 연장 선택. 코드 PR CI 성공 ([iOS 및 서버](https://github.com/neulog98/sipmate-ios/actions/runs/52886108901), [Android](https://github.com/neulog98/sipmate-aos/actions/runs/52886338148)); main 병합 완료, 스테이징 및 운영 배포 없음.
 
 > 설계, 코드 반영, CI 통과, 실제 서버 배포·운영이라는 단계를 구분한다. 문서에는 계정 정보, 프로젝트 주소 원문, API 키, 토큰, 비밀번호, 사용자 데이터 또는 실제 로그를 넣지 않는다.

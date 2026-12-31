@@ -40,6 +40,9 @@ erDiagram
   ROOMS {
     text code PK
     timestamptz expires_at
+    timestamptz created_at
+    uuid host_member_id
+    timestamptz extended_at
   }
   MEMBERS {
     uuid id PK
@@ -79,7 +82,7 @@ erDiagram
 | drinks | (member_id, id) 복합 PK, 종류 check constraint, 표준 순서 added_id, removed 논리 취소 |
 | rates | (action, client_key, bucket) 복합 PK. 생성·참여 요청 횟수 제한 |
 
-`allow_delegate`, `stop_muted`, `apns_token`, `last_stop_sent`, `last_stop_received`, `recorded_by`, `recorder_name`은 **신규 배포 대기** 마이그레이션에 포함된다. 기록자 ID는 기록의 출처 표시를 위해 보관하는 값으로 별도 FK 제약은 없다. 푸시 토큰은 제한된 DB 테이블에서 관리하고 방 응답에 포함하지 않는다.
+`allow_delegate`, `stop_muted`, `apns_token`, `last_stop_sent`, `last_stop_received`, `recorded_by`, `recorder_name`은 **신규 배포 대기** 마이그레이션에 포함된다. 방 생명주기 필드(`created_at`, `host_member_id`, `extended_at`)도 신규 배포 대기 마이그레이션에 추가된다. 오래된 방은 null로 남긴다. 기록자 ID는 기록의 출처 표시를 위해 보관하는 값으로 별도 FK 제약은 없다. 푸시 토큰은 제한된 DB 테이블에서 관리하고 방 응답에 포함하지 않는다.
 
 ## 3. 세션 생명주기와 12시간 만료
 
@@ -98,6 +101,31 @@ stateDiagram-v2
 - 멤버 본인 탈퇴 시 본인 레코드 및 연관 음주 기록만 삭제한다. 다른 참여자가 모두 자동 탈퇴하는 구조가 아니다.
 - API에서 이미 만료된 방·세션에 대한 접근을 차단한다. 실제 DB 물리 삭제는 생성/참여/lobby 요청 중 제한된 배치로 청소된다. 즉시 영구 삭제와는 구분한다.
 - 앱의 세션 저장소가 초기화되더라도 서버 멤버 자체 삭제와는 다르다. 재입장은 새 멤버/토큰을 생성하므로 기존 세션 복구 기능을 제공하는 것이 아니다.
+
+### 신규: 모임 기록 수명 연장 (main 병합 완료, 미배포)
+
+- 생명주기 인식 Edge/RPC로 새로 생성한 모임은 `created_at`, 최초 `host_member_id`를 DB에서 확정하고 `expires_at=created_at+12h`로 저장한다. `extended_at`은 최초 연장 전 null이다. 기존 방은 필드가 null이며 만료/권한을 보존한다.
+- `POST /v2/room/extend`는 기존 Bearer 세션 및 빈 JSON 객체를 요구한다. 서버 DB 시간 기준 생성 후 10시간 이상, 원래 12시간 종료 전이며 최초 방장 본인일 때만 연장할 수 있다. 연장 후 종료 시각 = 최초 생성 + 18시간. 재요청과 동시 요청은 잠금으로 하나의 연장 결과만 반환한다. 이미 연장한 동일 방장 세션의 재요청은 최종 만료 전에 같은 결과를 반환한다.
+- 최초 방장이 탈퇴하면 연장 권한은 사라지며 1번 좌석을 재사용한 참여자가 방장을 승계하지 않는다. 기존 방·타 방·멤버의 무단 요청·조기 요청·원래 마감 후 미연장 요청은 거절한다.
+- v2 응답의 선택 필드 `roomClock`: `createdAt`, `extensionAvailableAt`, `originalExpiresAt`, `expiresAt`, `serverNow` (UTC epoch seconds), `hostId`, `extended`. 구버전 앱은 값을 무시한다. 새 Edge에서 구버전 앱으로 만든 방도 서버는 최초 방장을 확정하지만 호환 클라이언트가 실제 연장하지 않으면 기존 12시간 종료를 유지한다. 생명주기 RPC 이전의 방에는 필드 자체가 없어 연장 기능이 활성화되지 않는다.
+- 연장하지 않음 선택은 앱 내 안내를 접는 로컬 선택이며 서버 만료를 변경하지 않는다. 원래 마감 전 방장은 다시 연장을 선택할 수 있다. 기기 알림 권한과 무관하게 앱 내에서 선택한다.
+- 연장용 API 오류는 앱 세션 초기화로 연결하지 않는다. 기존 polling의 포괄적인 401/404/410 초기화 로직은 별도 개선 과제다.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Active12h: 신규 호환 방 생성
+  Active12h --> ExtendWindow: 10시간 경과
+  ExtendWindow --> Extended18h: 최초 방장 승인
+  ExtendWindow --> Expired: 12시간 경과
+  Extended18h --> Extended18h: 동일 연장 요청 재시도
+  Extended18h --> Expired: 18시간 경과
+  Active12h --> NoHost: 최초 방장 탈퇴
+  ExtendWindow --> NoHost: 최초 방장 탈퇴
+  NoHost --> Expired: 기존 12시간 종료
+  Expired --> [*]
+```
+
+[서버+iOS PR #12](https://github.com/neulog98/sipmate-ios/pull/12) · [Android PR #4](https://github.com/neulog98/sipmate-aos/pull/4)
 
 ## 4. 음주 기록 처리
 
