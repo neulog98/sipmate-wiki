@@ -31,7 +31,7 @@ flowchart LR
 
 ### 신규 모임 기록 연장 기능 (PR 검증 단계)
 
-- [iOS·서버 PR #12](https://github.com/neulog98/sipmate-ios/pull/12), [Android PR #4](https://github.com/neulog98/sipmate-aos/pull/4). 코드 병합·스테이징 배포·실제 기기 검증은 각각 독립 단계이다. 이 문서 작성 시 운영 변경 및 신규 스테이징 마이그레이션은 수행하지 않았다.
+- [iOS·서버 PR #12](https://github.com/neulog98/sipmate-ios/pull/12), [Android PR #4](https://github.com/neulog98/sipmate-aos/pull/4). [iOS 및 서버 CI](https://github.com/neulog98/sipmate-ios/actions/runs/52886108901) 8/8 DB/RPC 테스트 및 앱/위젯 빌드·수명 계산 회귀 검증, [Android CI](https://github.com/neulog98/sipmate-aos/actions/runs/52886338148) JVM 수명 계산 테스트·debug APK·mock Play 업로드 및 임시 키 서명 AAB 성공. 이 PR의 코드 병합·스테이징 배포·실제 기기 검증은 각각 독립 단계이다. 이 문서 작성 시 운영 변경 및 신규 스테이징 마이그레이션은 수행하지 않았다.
 - 일회성 연장 로컬 알림은 호환 방 최초 방장만 서버 제공 10시간 시점 기준으로 예약. iOS UserNotifications, Android AlarmManager의 inexact alarm. 알림 권한 미허용, OS 절전/지연, Android 강제 종료·재부팅의 경우 정확한 전달 시각을 보장하지 않으며 앱 내 카운트다운 및 연장 선택을 사용한다. 호환 클라이언트는 서버 응답 시간을 monotonic 기기 시계에 맞춰 종료 시각을 표시하되 실제 연장 권한·시각은 서버가 판단한다.
 - 앱에서 연장하지 않음을 선택하면 현재 안내를 접고 기존 종료 시각을 유지한다. 최초 종료 전 재선택 가능. 연장/탈퇴/최종 만료 확인 시 기기 예약 및 관련 알림을 취소한다. 서버에서 원격 푸시를 예약하는 cron 및 FCM은 도입하지 않았다.
 - 신규 라이프사이클 마이그레이션을 **스테이징**에 먼저 적용한 뒤 Edge를 배포한다. 이전 멤버 기능 마이그레이션도 선행되어야 한다. 실제 주소/키는 문서에 기록하지 않는다.
