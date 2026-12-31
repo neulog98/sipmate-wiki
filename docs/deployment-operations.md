@@ -25,7 +25,16 @@ flowchart LR
 
 프로젝트 주소 자체는 클라이언트 빌드에 들어가는 네트워크 주소이지 인증 비밀키가 아니다. 이 문서에는 환경별 실제 주소와 프로젝트 식별자를 쓰지 않는다. 값은 승인된 별도 저장소·환경 변수에서 확인한다.
 
-**2026-12-31 12시대 KST:** 스테이징에 멤버 기능 및 방 수명 SQL 두 건을 순서대로 Dashboard에서 적용하고 `sipmate` Edge Function을 최신 main 소스로 업데이트했다. 두 RPC의 service_role 전용 권한, JWT legacy 검증 OFF 유지, `/health` 200, synthetic room 두 참여자 간 동의·대리 기록·중복 방지·기록자 식별·취소 동기화, 10시간 전 연장 거절 및 비방장 거절을 확인했다. 실제 10시간 경과 후 연장 및 기기 알림은 실기기 검증 전이다. [iOS TestFlight #10](https://github.com/neulog98/sipmate-ios/actions/runs/52891338975) 서명 IPA 생성 및 App Store Connect 업로드 단계 성공(Apple 처리 및 실기기 설치 미확인), [Android main debug APK](https://github.com/neulog98/sipmate-aos/actions/runs/52886945820) 성공. Android Play 서명 시크릿 미등록 및 최초 AAB 업로드 미확인. Android FCM 수신 및 실제 APNs 전송 검증 전. 운영 환경은 변경하지 않았다.
+**2026-12-31 12시대 KST:** 스테이징에 멤버 기능 및 방 수명 SQL 두 건을 순서대로 Dashboard에서 적용하고 `sipmate` Edge Function을 최신 main 소스로 업데이트했다. 두 RPC의 service_role 전용 권한, JWT legacy 검증 OFF 유지, `/health` 200, synthetic room 두 참여자 간 동의·대리 기록·중복 방지·기록자 식별·취소 동기화, 10시간 전 연장 거절 및 비방장 거절을 확인했다. 실제 10시간 경과 후 연장 및 기기 알림은 실기기 검증 전이다. [iOS TestFlight #10](https://github.com/neulog98/sipmate-ios/actions/runs/52891338975) 서명 IPA 생성 및 App Store Connect 업로드 단계 성공(Apple 처리 및 실기기 설치 미확인), [Android main debug APK](https://github.com/neulog98/sipmate-aos/actions/runs/52886945820) 성공. Android Play 서명 시크릿 미등록 및 최초 AAB 업로드 미확인. Android FCM 수신 구현 완료, 실기기 수신 및 APNs/FCM 실제 전송 검증 전. 운영 환경은 변경하지 않았다.
+
+### 2026-12-31 추가 절주 알림 연동
+
+- [서버 PR #13](https://github.com/neulog98/sipmate-ios/pull/13) 및 [Android PR #5](https://github.com/neulog98/sipmate-aos/pull/5) main 병합, [SQL/OAuth·APNs/FCM 회귀 CI](https://github.com/neulog98/sipmate-ios/actions/runs/52896277573) 및 [Android CI](https://github.com/neulog98/sipmate-aos/actions/runs/52896186287) 통과.
+- 스테이징 DB에 `20261231123000_sipmate_fcm.sql` 적용, Edge Function 재배포. 합성 방에서 FCM 수신 동의·해제와 토큰 미노출을 실제 API로 확인. APNs 등록은 환경 설정 누락으로 503(발송하지 않음), 실기기 양방향 전달은 미검증.
+- iOS [TestFlight #11](https://github.com/neulog98/sipmate-ios/actions/runs/52896669158) 업로드 성공. 빌드 로그에서 `aps-environment=production` entitlement 확인. Apple 처리/실기기 수신 여부 별도 검증.
+- Android 서명 Secret 4개 존재 확인. `SIPMATE_GOOGLE_SERVICES_JSON_B64` 미등록으로 [main CI](https://github.com/neulog98/sipmate-aos/actions/runs/52896741288) 실패. 등록 후 재실행 및 Play 최초 실제 서명 AAB 수동 업로드 필요. PR에서 임시 설정 및 테스트 키를 사용한 빌드는 배포용이 아니다.
+- FCM 발송: 별도 테스트 Firebase 프로젝트, 서비스 계정 JSON은 Supabase 서버 Secret `SIPMATE_FCM_SERVICE_ACCOUNT_JSON`으로만 보관, 단기 OAuth scope `firebase.messaging`, FCM HTTP v1. 수신 앱 구성 파일은 Android Actions Secret `SIPMATE_GOOGLE_SERVICES_JSON_B64`에서 빌드 때 주입하며 서버 키는 앱에 넣지 않는다. 기기 수신 설정은 명시적 opt-in, 기본 OFF이며 탈퇴/변경 시 기기 로컬 수신도 제한한다.
+- 운영은 변경하지 않았다. 원격 알림 사용 시 수신 토큰·표시 닉네임 및 모임 식별자 처리에 맞춰 정책 업데이트 및 실기기 QA 필요.
 
 ## 2. CI/CD 및 서버 마이그레이션
 
@@ -96,7 +105,7 @@ Supabase CLI로 전환할 때 기존 Dashboard 수동 반영 이력과 마이그
 - Apple Developer에서 앱 App ID의 Push Notifications capability 설정 후 App Store 앱 provisioning profile 재발급. 위젯용 프로파일은 별개.
 - APNs 제공자 인증 키는 App Store Connect 업로드 인증 키와 다른 용도다. 별도 승인된 환경에 등록하고 원문을 Git·위키에 넣지 않는다.
 - 새로운 스테이징 Edge Function과 데이터베이스 검증 후 실제 TestFlight 두 기기에서 수신 허용/거부, 수신, 재입장, 자동 만료, 연속 요청 제한을 테스트한다.
-- Android는 FCM 클라이언트 등록·FCM HTTP v1 서버 발송 및 환경별 토큰 저장 구조를 별도 구현한다.
+- Android FCM 수신 및 FCM HTTP v1 서버 발송과 환경별 토큰 관리 구조는 위 추가 연동에 반영했다. 실제 기기 전달은 검증 전이다.
 - 새 기능에 따른 기록자 식별과 푸시 토큰/동의 정책을 개인정보처리방침에 반영하고 공개 출시 전 검증한다.
 
 ## 4. 장애 대응 가이드
