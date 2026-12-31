@@ -21,17 +21,17 @@ flowchart LR
 | DB·인증 토큰·시크릿 | 운영과 독립 | 테스트 값과 독립 |
 | 앱 API 주소 | Actions Variable을 빌드에 삽입 | 운영 릴리즈 승인 후 설정 |
 | 배포 대상 | TestFlight, Play 내부 테스트 | App Store / Google Play 운영 |
-| 현재 | 기존 v2 API 테스트 이력 | 신규 기능 운영 반영 미확정 |
+| 현재 | 멤버 기능·방 수명 DB 및 Edge 배포, API smoke 통과 | 변경하지 않음 |
 
 프로젝트 주소 자체는 클라이언트 빌드에 들어가는 네트워크 주소이지 인증 비밀키가 아니다. 이 문서에는 환경별 실제 주소와 프로젝트 식별자를 쓰지 않는다. 값은 승인된 별도 저장소·환경 변수에서 확인한다.
 
-**2026-12-31 상태:** 신규 멤버 기능은 iOS/서버와 Android의 main에 병합되었지만 스테이징 DB 마이그레이션·Edge Function 재배포, 새 서명 빌드 및 실기기 푸시 검증 전이다. Android FCM 수신 미구현. 이전 iOS TestFlight 업로드 성공은 신규 빌드 성공을 뜻하지 않는다.
+**2026-12-31 12시대 KST:** 스테이징에 멤버 기능 및 방 수명 SQL 두 건을 순서대로 Dashboard에서 적용하고 `sipmate` Edge Function을 최신 main 소스로 업데이트했다. 두 RPC의 service_role 전용 권한, JWT legacy 검증 OFF 유지, `/health` 200, synthetic room 두 참여자 간 동의·대리 기록·중복 방지·기록자 식별·취소 동기화, 10시간 전 연장 거절 및 비방장 거절을 확인했다. 실제 10시간 경과 후 연장 및 기기 알림은 실기기 검증 전이다. [iOS TestFlight #10](https://github.com/neulog98/sipmate-ios/actions/runs/52891338975) 서명 IPA 생성 후 업로드 실행, [Android main debug APK](https://github.com/neulog98/sipmate-aos/actions/runs/52886945820) 성공. Android Play 서명 시크릿 미등록 및 최초 AAB 업로드 미확인. Android FCM 수신 및 실제 APNs 전송 검증 전. 운영 환경은 변경하지 않았다.
 
 ## 2. CI/CD 및 서버 마이그레이션
 
-### 신규 모임 기록 연장 기능 (main 병합 완료, 미배포)
+### 신규 모임 기록 연장 기능 (스테이징 배포 완료)
 
-- [iOS·서버 PR #12](https://github.com/neulog98/sipmate-ios/pull/12), [Android PR #4](https://github.com/neulog98/sipmate-aos/pull/4). [iOS 및 서버 CI](https://github.com/neulog98/sipmate-ios/actions/runs/52886108901) 8/8 DB/RPC 테스트 및 앱/위젯 빌드·수명 계산 회귀 검증, [Android CI](https://github.com/neulog98/sipmate-aos/actions/runs/52886338148) JVM 수명 계산 테스트·debug APK·mock Play 업로드 및 임시 키 서명 AAB 성공. 두 앱 및 서버 PR은 main에 병합되었다. 코드 병합·스테이징 배포·실제 기기 검증은 각각 독립 단계이다. 이 문서 작성 시 운영 변경 및 신규 스테이징 마이그레이션은 수행하지 않았다.
+- [iOS·서버 PR #12](https://github.com/neulog98/sipmate-ios/pull/12), [Android PR #4](https://github.com/neulog98/sipmate-aos/pull/4). [iOS 및 서버 CI](https://github.com/neulog98/sipmate-ios/actions/runs/52886108901) 8/8 DB/RPC 테스트 및 앱/위젯 빌드·수명 계산 회귀 검증, [Android CI](https://github.com/neulog98/sipmate-aos/actions/runs/52886338148) JVM 수명 계산 테스트·debug APK·mock Play 업로드 및 임시 키 서명 AAB 성공. 두 앱 및 서버 PR은 main에 병합되었다. 코드 병합·스테이징 배포·실제 기기 검증은 각각 독립 단계이다. 신규 스테이징 마이그레이션은 수동 SQL Editor로 적용 완료했으며 운영 변경은 하지 않았다.
 - 일회성 연장 로컬 알림은 호환 방 최초 방장만 서버 제공 10시간 시점 기준으로 예약. iOS UserNotifications, Android AlarmManager의 inexact alarm. 알림 권한 미허용, OS 절전/지연, Android 강제 종료·재부팅의 경우 정확한 전달 시각을 보장하지 않으며 앱 내 카운트다운 및 연장 선택을 사용한다. 호환 클라이언트는 서버 응답 시간을 monotonic 기기 시계에 맞춰 종료 시각을 표시하되 실제 연장 권한·시각은 서버가 판단한다.
 - 앱에서 연장하지 않음을 선택하면 현재 안내를 접고 기존 종료 시각을 유지한다. 최초 종료 전 재선택 가능. 연장/탈퇴/최종 만료 확인 시 기기 예약 및 관련 알림을 취소한다. 서버에서 원격 푸시를 예약하는 cron 및 FCM은 도입하지 않았다.
 - 신규 라이프사이클 마이그레이션을 **스테이징**에 먼저 적용한 뒤 Edge를 배포한다. 이전 멤버 기능 마이그레이션도 선행되어야 한다. 실제 주소/키는 문서에 기록하지 않는다.
@@ -131,7 +131,7 @@ Supabase CLI로 전환할 때 기존 Dashboard 수동 반영 이력과 마이그
 - 정상 만료 / 실제 탈퇴 / 일시적 게이트웨이 오류를 명확한 앱 전용 응답 코드로 분리.
 - 일시 오류는 제한된 재시도 후 재연결 안내. 즉시 세션 삭제하지 말고 최신 상태 재확인 전 기록 버튼을 제한한다.
 - 서버가 정상적으로 확인한 모임 만료 또는 명시적인 탈퇴 성공만 최종 초기화 처리. 확인 불가능한 세션은 안전한 범위에서 복구 안내.
-- 서버 만료 시각 전달 및 10시간에 최초 방장 1회 연장 기능은 main에 반영되었으며 아직 배포·실기기 검증 전이다. 일반 polling 오류 분류 및 재연결 개선은 별도 제안이다.
+- 서버 만료 시각 전달 및 10시간에 최초 방장 1회 연장 기능은 스테이징에 배포되었고 API의 조기 연장 거절을 확인했다. 실제 10시간 경과 후 연장 및 기기 알림은 실기기 검증 전이다. 일반 polling 오류 분류 및 재연결 개선은 별도 제안이다.
 - 네트워크 timeout, 401/404 이후 정상 응답, 실제 만료, 재입장, 백그라운드 및 동시 요청을 회귀 테스트한다.
 
 ## 5. 관측성 및 운영 지표
