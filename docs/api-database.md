@@ -19,7 +19,7 @@ API Base URL 형식: `https://<project-ref>.supabase.co/functions/v1/sipmate`. �
 
 v2는 방장 포함 최대 9인, 햄스터 번호 0~8, 닉네임 1~8자, 자기 설정 한도 0~30잔의 입력 범위를 사용한다. 종류는 `soju`, `beer`, `somaek`이다. 방 생성/참여 외의 인증 대상 API에는 `Authorization: Bearer <session-token>` 헤더를 보낸다(health·lobby 제외). v1은 이전 독립 스키마와 세션에 대한 호환 경로다. 이 문서는 v2 중심이다.
 
-### 신규 멤버 API (코드 병합 완료, 신규 서버 배포 대기)
+### 신규 멤버 API (스테이징 배포 완료)
 
 | Method | Path | body | 역할 |
 |---|---|---|---|
@@ -82,7 +82,7 @@ erDiagram
 | drinks | (member_id, id) 복합 PK, 종류 check constraint, 표준 순서 added_id, removed 논리 취소 |
 | rates | (action, client_key, bucket) 복합 PK. 생성·참여 요청 횟수 제한 |
 
-`allow_delegate`, `stop_muted`, `apns_token`, `last_stop_sent`, `last_stop_received`, `recorded_by`, `recorder_name`은 **신규 배포 대기** 마이그레이션에 포함된다. 방 생명주기 필드(`created_at`, `host_member_id`, `extended_at`)도 신규 배포 대기 마이그레이션에 추가된다. 오래된 방은 null로 남긴다. 기록자 ID는 기록의 출처 표시를 위해 보관하는 값으로 별도 FK 제약은 없다. 푸시 토큰은 제한된 DB 테이블에서 관리하고 방 응답에 포함하지 않는다.
+`allow_delegate`, `stop_muted`, `apns_token`, `last_stop_sent`, `last_stop_received`, `recorded_by`, `recorder_name`은 **스테이징에 반영된** 마이그레이션에 포함된다. 방 생명주기 필드(`created_at`, `host_member_id`, `extended_at`)도 스테이징에 반영된 마이그레이션에 추가된다. 오래된 방은 null로 남긴다. 기록자 ID는 기록의 출처 표시를 위해 보관하는 값으로 별도 FK 제약은 없다. 푸시 토큰은 제한된 DB 테이블에서 관리하고 방 응답에 포함하지 않는다.
 
 ## 3. 세션 생명주기와 12시간 만료
 
@@ -102,7 +102,7 @@ stateDiagram-v2
 - API에서 이미 만료된 방·세션에 대한 접근을 차단한다. 실제 DB 물리 삭제는 생성/참여/lobby 요청 중 제한된 배치로 청소된다. 즉시 영구 삭제와는 구분한다.
 - 앱의 세션 저장소가 초기화되더라도 서버 멤버 자체 삭제와는 다르다. 재입장은 새 멤버/토큰을 생성하므로 기존 세션 복구 기능을 제공하는 것이 아니다.
 
-### 신규: 모임 기록 수명 연장 (main 병합 완료, 미배포)
+### 신규: 모임 기록 수명 연장 (스테이징 배포 완료)
 
 - 생명주기 인식 Edge/RPC로 새로 생성한 모임은 `created_at`, 최초 `host_member_id`를 DB에서 확정하고 `expires_at=created_at+12h`로 저장한다. `extended_at`은 최초 연장 전 null이다. 기존 방은 필드가 null이며 만료/권한을 보존한다.
 - `POST /v2/room/extend`는 기존 Bearer 세션 및 빈 JSON 객체를 요구한다. 서버 DB 시간 기준 생성 후 10시간 이상, 원래 12시간 종료 전이며 최초 방장 본인일 때만 연장할 수 있다. 연장 후 종료 시각 = 최초 생성 + 18시간. 재요청과 동시 요청은 잠금으로 하나의 연장 결과만 반환한다. 이미 연장한 동일 방장 세션의 재요청은 최종 만료 전에 같은 결과를 반환한다.
